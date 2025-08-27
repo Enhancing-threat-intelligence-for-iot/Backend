@@ -4,6 +4,7 @@ from .models import Threat, Iot_Device
 import requests
 import re
 import json
+import os
 
 
 def get_friendly_attack_name(cve_data):
@@ -52,34 +53,65 @@ Respond with ONLY the attack type name like: Overflow, Memory, Corruption, Sql I
 
 
 def call_llama_api(prompt):
-    """
-    Call LLaMA 3 API
+    """Call LLaMA (Ollama) chat API with sensible timeouts.
+
+    Respects env:
+      - OLLAMA_BASE_URL (default http://localhost:11434)
+      - OLLAMA_MODEL (default "llama3")
+      - OLLAMA_REQUEST_TIMEOUT (seconds for read timeout; "0" or unset means infinite)
     """
 
-    # Example for a local LLaMA API endpoint
-    api_url = "http://localhost:11434/api/chat"
+    base_url = os.getenv("OLLAMA_BASE_URL", "http://localhost:11434")
+    model = os.getenv("OLLAMA_MODEL", "llama3")
+    api_url = f"{base_url.rstrip('/')}/api/chat"
+
+    # Determine timeout behavior. If OLLAMA_REQUEST_TIMEOUT is "0" or missing, use infinite (no timeout).
+    timeout_env = os.getenv("OLLAMA_REQUEST_TIMEOUT", "0").strip().lower()
+    read_timeout = None
+    if timeout_env not in ("", "0", "infinite", "infinity", "none", "-1"):
+        try:
+            read_timeout = int(timeout_env)
+        except ValueError:
+            # Fallback to no-timeout if unparsable
+            read_timeout = None
 
     try:
         data = {
-            "model": "llama3",
+            "model": model,
             "messages": [
-                {
-                    "role": "user",
-                    "content": prompt
-                }
+                {"role": "user", "content": prompt}
             ],
-            "stream": False
+            "stream": False,
         }
-        headers = {
-            "Content-Type": "application/json"
-        }
+        headers = {"Content-Type": "application/json"}
 
-        response = requests.post(api_url, headers=headers, json=data)
-
-        if response.status_code == 200:
-            return response.json()["message"]["content"]
+        # Only set a timeout if read_timeout is defined; otherwise let it be infinite.
+        if read_timeout is None:
+            resp = requests.post(
+                api_url,
+                headers=headers,
+                json=data,
+            )
         else:
-            return f"API Error: {response.status_code}"
+            # Use a modest connect timeout and the configured read timeout
+            resp = requests.post(
+                api_url,
+                headers=headers,
+                json=data,
+                timeout=(5, read_timeout),
+            )
+
+        if resp.status_code != 200:
+            return f"API Error: {resp.status_code}: {resp.text[:200]}"
+
+        payload = resp.json()
+        # Ollama chat returns { message: { role, content }, ... }
+        if isinstance(payload, dict) and "message" in payload and isinstance(payload["message"], dict):
+            return payload["message"].get("content", "")
+        # Fallback – try 'content' directly
+        return payload.get("content", "") if isinstance(payload, dict) else str(payload)
+    except requests.Timeout:
+        return "Error calling LLaMA API: request timed out"
     except Exception as e:
         return f"Error calling LLaMA API: {str(e)}"
 
@@ -305,4 +337,4 @@ def generate_threat_detail(threat, device, category):
         return response
     except Exception as e:
         print(f"Error generating threat detail: {str(e)}")
-        return f"Error generating {category.topic} details", f"Failed to generate {category.topic} details: {str(e)}"
+        return f"Failed to generate {category.topic} details: {str(e)}"

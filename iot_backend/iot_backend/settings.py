@@ -11,6 +11,7 @@ https://docs.djangoproject.com/en/4.2/ref/settings/
 """
 
 from pathlib import Path
+import os
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -23,9 +24,18 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 SECRET_KEY = 'django-insecure-#nn=nj=*3s-_0(bk*%vh^0c+vbk5odl&n_s686ftct!93qj9t6'
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = os.getenv("DJANGO_DEBUG", "False") == "True"
 
-ALLOWED_HOSTS = []
+ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS",
+                          "127.0.0.1,localhost,nginx").split(",")
+
+# Use a valid IANA timezone string
+TIME_ZONE = os.getenv("DJANGO_TIME_ZONE", "UTC")
+USE_TZ = True
+
+# Static files
+STATIC_URL = "/static/"
+STATIC_ROOT = os.getenv("DJANGO_STATIC_ROOT", "/staticfiles")
 
 
 # Application definition
@@ -40,7 +50,7 @@ INSTALLED_APPS = [
     'django.contrib.staticfiles',
     'iot',
     'rest_framework',
-    'drf_yasg' # Swagger
+    'drf_yasg'  # Swagger
 ]
 
 MIDDLEWARE = [
@@ -110,7 +120,7 @@ AUTH_PASSWORD_VALIDATORS = [
 
 LANGUAGE_CODE = 'en-us'
 
-TIME_ZONE = 'EST'
+TIME_ZONE = "America/New_York"
 
 USE_I18N = True
 
@@ -120,13 +130,18 @@ USE_TZ = True
 # Static files (CSS, JavaScript, Images)
 # https://docs.djangoproject.com/en/4.2/howto/static-files/
 
-STATIC_URL = 'static/'
+STATIC_URL = "/static/"
+STATIC_ROOT = os.getenv("DJANGO_STATIC_ROOT", "/staticfiles")
 
 # Default primary key field type
 # https://docs.djangoproject.com/en/4.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-CORS_ALLOW_METHODS = [ "GET","POST","PUT", "PATCH", "DELETE", "OPTIONS","HEAD"]
+CORS_ALLOW_METHODS = ["GET", "POST", "PUT",
+                      "PATCH", "DELETE", "OPTIONS", "HEAD"]
 
-CORS_ALLOWED_ORIGINS = ["http://localhost:5173"]
+CORS_ALLOWED_ORIGINS = os.getenv(
+    "CORS_ALLOWED_ORIGINS",
+    "http://localhost:4173,http://localhost:5173"
+).split(",")

@@ -1,0 +1,21 @@
+# Django backend (prod)
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+WORKDIR /app
+
+# System deps (build tools for wheels if needed)
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential git curl && rm -rf /var/lib/apt/lists/*
+
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Copy project
+COPY . .
+
+EXPOSE 8000
+# Default command (compose overrides timeout). You can add --timeout 0 to disable timeouts entirely.
+CMD ["gunicorn", "iot_backend.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3"]
